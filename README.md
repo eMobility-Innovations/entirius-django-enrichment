@@ -47,6 +47,15 @@ ENRICHMENT_ADAPTERS = {"pim": "django_pim.services.enrichment_adapter"}
 `ENRICHMENT_ADAPTERS` is the one setting a working installation needs; the other `ENRICHMENT_*` settings
 are listed with their defaults in https://github.com/entirius/entirius-django-enrichment/blob/develop/AGENTS.md (section Settings).
 
+For variant-aware QA, configure `ENRICHMENT_GROUNDING_SOURCES` with a dotted provider callable per
+target module. A provider reads verified source material for the exact subject and channel. It returns
+records with `subject_ref`, `channel`, `source_ref`, and `excerpt`, plus `field` for field-level claims
+or `featureset_idx` for classification evidence. Limit each module to its configured channels with
+`ENRICHMENT_GROUNDING_CHANNELS` and declare implicit units by feature key in
+`ENRICHMENT_GROUNDING_UNITS`. Providers must use source material independent of the proposed value.
+Missing or mismatched evidence adds a `NO_EVIDENCE` warning and blocks automatic and bulk apply.
+Explicit grounding rechecks record their completion on the proposal.
+
 ## Quick start
 
 ```python

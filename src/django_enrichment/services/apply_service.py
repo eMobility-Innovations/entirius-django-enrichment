@@ -85,16 +85,18 @@ def _chosen_mode(proposal: ContentProposal, mode: str | None) -> str:
 
 
 def apply(
-    proposal: ContentProposal, *, user: AbstractBaseUser | None = None, mode: str | None = None
+    proposal: ContentProposal, *, user: AbstractBaseUser | None = None, mode: str | None = None, automated: bool = False
 ) -> ContentProposal:
     """Drift-check then write `proposed_value` through the target module's adapter.
 
     `mode` (`add` | `replace`, default `add`) matters only for a proposal whose adapter offers `apply_modes`;
     bulk callers never pass it, so a bulk accept always adds."""
-    from django_enrichment.services import proposal_service, workflow_service  # local: avoids import cycles
+    from django_enrichment.services import proposal_service, qa_service, workflow_service
 
     if proposal.status not in _APPLYABLE_STATUSES:
         raise ValueError(f"cannot apply proposal in status {proposal.status!r}")
+    if automated and qa_service.has_no_evidence(proposal.warnings):
+        raise ValueError("This proposal has no exact-variant source evidence. Review it manually.")
     chosen_mode = _chosen_mode(proposal, mode)
 
     adapter = get_adapter(proposal.target_module)
@@ -123,6 +125,11 @@ def apply(
     with transaction.atomic():
         # A workflow step's output: lock the run first and refuse a cancelled run / superseded output.
         workflow_service.guard_apply(proposal)
+        if automated:
+            locked = ContentProposal.objects.select_for_update().get(pk=proposal.pk)
+            if locked.status != proposal.status or locked.proposed_value != proposal.proposed_value:
+                raise ValueError("proposal changed while preparing automated apply")
+            qa_service.guard_automated_apply(locked)
         proposal.apply_mode = chosen_mode
         try:
             outcome = adapter.apply(proposal)

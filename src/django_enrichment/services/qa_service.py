@@ -39,7 +39,7 @@ from django_enrichment.enums import REVISABLE_STATUSES
 from django_enrichment.kinds import extras
 from django_enrichment.kinds.field_limits import FieldLimit, configured
 from django_enrichment.models import ContentProposal, EnrichmentTask
-from django_enrichment.services import profile_service, proposal_scope, qa_numbers, worker_service
+from django_enrichment.services import profile_service, proposal_scope, qa_grounding, qa_numbers, worker_service
 from django_enrichment.services.revise_values import RevisionNotApplicableError
 
 _logger = logging.getLogger("process")
@@ -63,13 +63,18 @@ def text_of(value: dict) -> str | None:
 
 def check(proposal: ContentProposal, value: dict) -> list[dict]:
     """The warnings of `value` as a value of `proposal` (its channel's profile, its task's context)."""
+    data = value.get("data")
+    children = text_fields(data) if isinstance(data, dict) else iter(())
+    grounding, covered = qa_grounding.validate(proposal, value, children)
     if (text := text_of(value)) is None and not isinstance(value.get("data"), dict):
-        return []
+        return grounding[:MAX_WARNINGS]
     profile = profile_service.merged(proposal_scope.channel_of(proposal))
-    allowed = allowed_numbers(proposal, profile)
+    allowed = allowed_numbers(proposal, profile) | covered
     if text is not None:
-        return [*field_limit_warnings(proposal, text), *text_warnings(text, profile, allowed)][:MAX_WARNINGS]
-    return data_warnings(value["data"], _schema_of(proposal), profile, allowed)[:MAX_WARNINGS]
+        rules = [*field_limit_warnings(proposal, text), *text_warnings(text, profile, allowed)]
+    else:
+        rules = data_warnings(value["data"], _schema_of(proposal), profile, allowed)
+    return [*grounding, *rules][:MAX_WARNINGS]
 
 
 def data_warnings(data: dict, schema: dict, profile: dict, allowed: set[str]) -> list[dict]:
@@ -150,14 +155,26 @@ def recheck(proposal: ContentProposal) -> ContentProposal:
     """Recompute the current value's warnings onto the proposal and its latest revision.
     Raises `ValueError` (not revisable) or `RevisionNotApplicableError` (value changed meanwhile)."""
     value = proposal.proposed_value
-    return store(proposal, check(proposal, value), base_value=value)
+    return store(proposal, check(proposal, value), base_value=value, checked=qa_grounding.enabled(proposal))
+
+
+def has_no_evidence(warnings: list[dict]) -> bool:
+    return any(warning.get("code") == qa_grounding.NO_EVIDENCE for warning in warnings)
+
+
+def guard_automated_apply(proposal: ContentProposal) -> None:
+    """An unattended apply requires a source that still supports the current variant and value."""
+    if has_no_evidence(proposal.warnings) or (
+        qa_grounding.enabled(proposal) and has_no_evidence(check(proposal, proposal.proposed_value))
+    ):
+        raise ValueError("This proposal has no exact-variant source evidence. Review it manually.")
 
 
 def store(
     proposal: ContentProposal, warnings: list[dict], *, base_value: dict, checked: bool = False
 ) -> ContentProposal:
     """Save `warnings` (computed on `base_value`) on the proposal and its latest revision (they always agree).
-    `checked` = they include the checklist check (`standard_checked_at` = now); otherwise it is cleared.
+    `checked` marks an explicit checklist or structured grounding check; otherwise it is cleared.
 
     Row-locked like `revision_service.add_revision`: raises `ValueError` unless the proposal is still
     revisable, `RevisionNotApplicableError` when its value is no longer `base_value`."""
