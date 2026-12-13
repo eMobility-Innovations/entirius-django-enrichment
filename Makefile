@@ -13,4 +13,4 @@ fix:  ## Auto-fix lint + format
 	uv run ruff check --fix .
 	uv run ruff format .
 test:  ## Test suite (pytest)
-	uv run pytest -x -q
+	claude-gate-run --two-rail -- ./verify.sh

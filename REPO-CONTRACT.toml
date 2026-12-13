@@ -1,0 +1,31 @@
+[repo]
+name = "entirius-django-enrichment"
+what_it_is = "Reusable Django application for reviewed product-content enrichment"
+what_it_does = """
+Issues scoped enrichment work, stores versioned proposals, and lets reviewers accept or
+reject them. Acceptance writes through the destination adapter, while drift detection
+and an undo snapshot protect intervening changes in the source system.
+"""
+owner = "eMobility-Innovations"
+status = "active"
+
+[rules]
+must = [
+  "Proposal intake snapshots the destination and pending acceptance stops on drift (test_proposal_service.py).",
+  "Undo restores the original value only while the applied snapshot still matches the destination (test_undo_service.py).",
+  "Each admin route has an access area declared by its owning app (test_access_ownership.py).",
+]
+
+[tests]
+command = "./verify.sh"
+suite = "tests/"
+covers = """
+Verifies intake, revisions, safe apply and undo, access ownership, worker routing,
+adapter conformance, and workflow transitions. Tests provision their own data and substitute
+external workers or adapters where the behavior under test depends on those boundaries.
+"""
+coverage_floor = 80
+parallel = 8
+
+[runner]
+toolchains = ["python@3.12"]
