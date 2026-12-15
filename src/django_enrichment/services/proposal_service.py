@@ -30,6 +30,7 @@ from django_enrichment.models import ContentProposal, EnrichmentTask, compute_lo
 from django_enrichment.services import (
     apply_service,
     image_bundle,
+    qa_grounding,
     qa_service,
     revision_service,
     staging_store,
@@ -112,7 +113,7 @@ def intake(
     if external_ref:
         existing = ContentProposal.objects.filter(external_ref=external_ref).first()
         if existing is not None:
-            return existing
+            return qa_service.refresh_intake_warnings(existing)
 
     # Authoritative snapshot — never trust the worker's "before".
     current_snapshot = get_adapter(target_module).read_current(
@@ -377,11 +378,15 @@ def update_value(
 
 
 def accept(
-    proposal: ContentProposal, *, user: AbstractBaseUser | None = None, mode: str | None = None
+    proposal: ContentProposal,
+    *,
+    user: AbstractBaseUser | None = None,
+    mode: str | None = None,
+    override_reason: str | None = None,
 ) -> ContentProposal:
     """Accept a single proposal — drift-aware write via the adapter; `mode` = add / replace (media, see
     `apply_service.apply_modes`)."""
-    return apply_service.apply(proposal, user=user, mode=mode)
+    return apply_service.apply(proposal, user=user, mode=mode, override_reason=override_reason)
 
 
 def reject(proposal: ContentProposal, reason: str, *, user: AbstractBaseUser | None = None) -> ContentProposal:
@@ -493,8 +498,11 @@ def bulk_accept(filters: dict[str, Any], *, user: AbstractBaseUser | None = None
     lists are populated for sync and null for async (the worker logs the canvas totals).
     """
     qs = list_for_review(**filters).filter(status=ProposalStatus.PENDING.value)
+    report_only = qa_grounding.mode() == "report"
     ids = [
-        pk for pk, warnings in qs.values_list("pk", "warnings").iterator() if not qa_service.has_no_evidence(warnings)
+        pk
+        for pk, warnings in qs.values_list("pk", "warnings").iterator()
+        if report_only or not qa_service.has_no_evidence(warnings)
     ]
     user_id = getattr(user, "id", None)
 

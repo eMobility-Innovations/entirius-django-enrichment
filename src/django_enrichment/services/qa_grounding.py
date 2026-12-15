@@ -254,11 +254,3 @@ def evaluate(proposal: ContentProposal, value: dict, children: Iterator[tuple[st
         unmatched = (*unmatched, missing)
     covered = frozenset(number for claim in claims for number in qa_numbers.values_in(claim.label))
     return Decision(NO_EVIDENCE if unmatched else "grounded", unmatched, len(records), covered)
-
-
-def validate(
-    proposal: ContentProposal, value: dict, text_fields: Iterator[tuple[str, str]]
-) -> tuple[list[dict], set[str]]:
-    """Return no-evidence warnings and the claims already covered for the legacy scanner."""
-    decision = evaluate(proposal, value, text_fields)
-    return decision.warnings(), set(decision.covered_numbers)

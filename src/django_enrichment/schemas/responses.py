@@ -139,6 +139,9 @@ class ProposalResponse(BaseModel):
     reviewed_by_id: int | None
     reviewed_at: datetime | None
     applied_at: datetime | None
+    override_reason: str | None
+    override_by_id: int | None
+    override_at: datetime | None
     reject_reason: str
     rules: list[str]
     cost_usd: Decimal | None = Field(

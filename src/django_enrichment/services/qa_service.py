@@ -61,11 +61,14 @@ def text_of(value: dict) -> str | None:
     return value.get("text") if isinstance(value.get("text"), str) else None
 
 
-def check(proposal: ContentProposal, value: dict) -> list[dict]:
+def grounding_decision(proposal: ContentProposal, value: dict) -> qa_grounding.Decision:
+    return qa_grounding.evaluate(proposal, value, text_fields(value.get("data")))
+
+
+def check(proposal: ContentProposal, value: dict, *, decision: qa_grounding.Decision | None = None) -> list[dict]:
     """The warnings of `value` as a value of `proposal` (its channel's profile, its task's context)."""
-    data = value.get("data")
-    children = text_fields(data) if isinstance(data, dict) else iter(())
-    grounding, covered = qa_grounding.validate(proposal, value, children)
+    decision = decision if decision is not None else grounding_decision(proposal, value)
+    grounding, covered = decision.warnings(), decision.covered_numbers
     if (text := text_of(value)) is None and not isinstance(value.get("data"), dict):
         return grounding[:MAX_WARNINGS]
     profile = profile_service.merged(proposal_scope.channel_of(proposal))
@@ -162,12 +165,25 @@ def has_no_evidence(warnings: list[dict]) -> bool:
     return any(warning.get("code") == qa_grounding.NO_EVIDENCE for warning in warnings)
 
 
-def guard_automated_apply(proposal: ContentProposal) -> None:
-    """An unattended apply requires a source that still supports the current variant and value."""
-    if has_no_evidence(proposal.warnings) or (
-        qa_grounding.enabled(proposal) and has_no_evidence(check(proposal, proposal.proposed_value))
-    ):
-        raise ValueError("This proposal has no exact-variant source evidence. Review it manually.")
+def refresh_intake_warnings(proposal: ContentProposal) -> ContentProposal:
+    """Replay QA on the existing row without changing its value or review status."""
+    if not qa_grounding.enabled(proposal):
+        return proposal
+    with transaction.atomic():
+        locked = ContentProposal.objects.select_for_update().get(pk=proposal.pk)
+        # Terminal retention uses modified_at to age a reviewed proposal.
+        write_locked_warnings(locked, check(locked, locked.proposed_value), touch=False)
+    return locked
+
+
+def write_locked_warnings(proposal: ContentProposal, warnings: list[dict], *fields: str, touch: bool = True) -> None:
+    """Save QA on the locked proposal and keep its latest revision's warnings in sync."""
+    updates = ["warnings", "modified_at"] if touch else ["warnings"]
+    proposal.warnings = warnings
+    proposal.save(update_fields=[*updates, *fields])
+    if latest := proposal.revisions.order_by("-number").first():
+        latest.warnings = warnings
+        latest.save(update_fields=updates)
 
 
 def store(
@@ -184,12 +200,8 @@ def store(
             raise ValueError(f"only pending or drifted proposals can be checked (status: {locked.status})")
         if locked.proposed_value != base_value:
             raise RevisionNotApplicableError("the value changed while the check was running")
-        locked.warnings = warnings
         locked.standard_checked_at = timezone.now() if checked else None
-        locked.save(update_fields=["warnings", "standard_checked_at", "modified_at"])
-        if latest := locked.revisions.order_by("-number").first():
-            latest.warnings = warnings
-            latest.save(update_fields=["warnings", "modified_at"])
+        write_locked_warnings(locked, warnings, "standard_checked_at")
     proposal.refresh_from_db()
     return proposal
 
