@@ -342,7 +342,9 @@ class ProposalViewSet(viewsets.ViewSet):
             raise_pydantic_as_drf(exc)
         proposal = _get_proposal_or_404(pk)
         try:
-            proposal = proposal_service.accept(proposal, user=request.user, mode=data.mode)
+            proposal = proposal_service.accept(
+                proposal, user=request.user, mode=data.mode, override_reason=data.override_reason
+            )
         except AnswersMissingError as exc:
             return _answers_missing(exc)
         except CoverNotChosenError as exc:

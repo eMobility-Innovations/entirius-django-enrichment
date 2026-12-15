@@ -99,7 +99,7 @@ class QaWarning(BaseModel):
     """A QA warning of a text or data value (contract A4 § 4)."""
 
     code: str = Field(
-        description="rule | NUMBER_NOT_IN_FACTS | FACT_NOT_IN_PROFILE | checklist | LIMIT",
+        description="rule | NUMBER_NOT_IN_FACTS | NO_EVIDENCE | FACT_NOT_IN_PROFILE | checklist | LIMIT",
         examples=["NUMBER_NOT_IN_FACTS"],
     )
     message: str = Field(examples=["The number 25% is not in the facts registry or the source context."])
@@ -139,6 +139,9 @@ class ProposalResponse(BaseModel):
     reviewed_by_id: int | None
     reviewed_at: datetime | None
     applied_at: datetime | None
+    override_reason: str | None
+    override_by_id: int | None
+    override_at: datetime | None
     reject_reason: str
     rules: list[str]
     cost_usd: Decimal | None = Field(
