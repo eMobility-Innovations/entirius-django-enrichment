@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Variant grounding checks quantities in proposal text, nested data strings, and structured values.
+  Evidence providers can supply typed `quantities`, or use `ENRICHMENT_GROUNDING_UNITS` for bare
+  field values. Cross-unit comparisons use the claim's decimal precision.
+- Accept and intake replay refresh grounding against the current proposal value. In enforce mode,
+  automated writes require evidence and manual overrides require an audited `override_reason`
+  (migration `0008`). Set `ENRICHMENT_GROUNDING_MODE` to `"report"` to record warnings without
+  blocking applies.
+- The read-only `enrichment_grounding_report` command prints grounding verdicts as JSON lines,
+  with optional `--ids`, `--status`, and `--limit` arguments.
+
 ## 2.5.1 — 2026-11-29
 
 ### Changed
