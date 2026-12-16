@@ -170,6 +170,25 @@ def test_accept_api_audits_trimmed_reason(mode, settings, admin_client, admin_us
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("fake_adapter", "grounding_provider")
+def test_proposal_list_serializes_override_authors_in_page_query(admin_client, admin_user, django_assert_num_queries):
+    from django_enrichment.services.apply_service import apply
+
+    overridden = apply(_missing_numeric_claim(), user=admin_user, override_reason="Manufacturer confirmed")
+    plain = intake("EXACT", {"value": 48}, feature_idx="battery_voltage")
+
+    # Pagination issues one count query and one page query, including the override authors.
+    with django_assert_num_queries(2):
+        response = admin_client.get("/api/enrichment/v2/admin/proposals/", {"status": "all"})
+
+    assert response.status_code == 200
+    assert {item["id"]: item["override_by"] for item in response.json()["results"]} == {
+        overridden.pk: admin_user.get_username(),
+        plain.pk: None,
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("fake_adapter", "grounding_provider")
 def test_proposal_api_override_by_is_null_without_override(admin_client):
     proposal = intake("EXACT", {"value": 48}, feature_idx="battery_voltage")
     detail_url = f"/api/enrichment/v2/admin/proposals/{proposal.pk}/"

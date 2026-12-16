@@ -12,6 +12,7 @@
 - The read-only `enrichment_grounding_report` command prints grounding verdicts as JSON lines,
   with optional `--ids`, `--status`, and `--limit` arguments.
 - Admin proposal detail, list, and accept responses include the read-only grounding override author's username as `override_by`.
+- Review queue queries support PostgreSQL row locking, and admin list responses still fetch override authors in the page query.
 
 ## 2.5.1 — 2026-11-29
 

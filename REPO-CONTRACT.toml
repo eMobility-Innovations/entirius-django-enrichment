@@ -14,6 +14,7 @@ must = [
   "Proposal intake snapshots the destination and pending acceptance stops on drift (test_proposal_service.py).",
   "Undo restores the original value only while the applied snapshot still matches the destination (test_undo_service.py).",
   "Each admin route has an access area declared by its owning app (test_access_ownership.py).",
+  "Review proposal lists support row locking on PostgreSQL (tests/postgres/test_list_for_review_lockable.py).",
 ]
 
 [tests]
@@ -23,6 +24,7 @@ covers = """
 Verifies intake, revisions, safe apply and undo, access ownership, worker routing,
 adapter conformance, and workflow transitions. Tests provision their own data and substitute
 external workers or adapters where the behavior under test depends on those boundaries.
+The gate also runs the proposal row-lock regression against the runner's PostgreSQL.
 """
 coverage_floor = 80
 parallel = 8
