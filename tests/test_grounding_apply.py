@@ -139,12 +139,17 @@ def test_report_mode_bulk_includes_warned_proposals(settings, admin_user):
 @pytest.mark.django_db
 @pytest.mark.usefixtures("fake_adapter", "grounding_provider")
 @pytest.mark.parametrize("mode", ["enforce", "report"])
-def test_accept_api_audits_trimmed_reason(mode, settings, admin_client, admin_user):
+def test_accept_api_audits_trimmed_reason(mode, settings, admin_client, admin_user, regular_user):
     settings.ENRICHMENT_GROUNDING_MODE = mode
     proposal = _missing_numeric_claim()
-    url = f"/api/enrichment/v2/admin/proposals/{proposal.pk}/accept/"
+    detail_url = f"/api/enrichment/v2/admin/proposals/{proposal.pk}/"
+    url = f"{detail_url}accept/"
     assert admin_client.post(url, {"override_reason": "x" * 501}, format="json").status_code == 400
-    response = admin_client.post(url, {"override_reason": "  Manufacturer confirmed  "}, format="json")
+    response = admin_client.post(
+        url,
+        {"override_reason": "  Manufacturer confirmed  ", "override_by": regular_user.get_username()},
+        format="json",
+    )
     assert response.status_code == 200
     assert response.json()["override_reason"] == "Manufacturer confirmed"
     assert response.json()["override_by_id"] == admin_user.pk
@@ -153,6 +158,29 @@ def test_accept_api_audits_trimmed_reason(mode, settings, admin_client, admin_us
     assert proposal.override_reason == "Manufacturer confirmed"
     assert proposal.override_by == admin_user
     assert proposal.override_at is not None
+    username = admin_user.get_username()
+    assert response.json()["override_by"] == username
+    detail = admin_client.get(detail_url)
+    assert detail.status_code == 200
+    assert detail.json()["override_by"] == username
+    listing = admin_client.get("/api/enrichment/v2/admin/proposals/", {"status": "applied"})
+    assert listing.status_code == 200
+    assert [(item["id"], item["override_by"]) for item in listing.json()["results"]] == [(proposal.pk, username)]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("fake_adapter", "grounding_provider")
+def test_proposal_api_override_by_is_null_without_override(admin_client):
+    proposal = intake("EXACT", {"value": 48}, feature_idx="battery_voltage")
+    detail_url = f"/api/enrichment/v2/admin/proposals/{proposal.pk}/"
+    pending = admin_client.get(detail_url)
+    assert pending.status_code == 200
+    accepted = admin_client.post(f"{detail_url}accept/", {"override_by": "forged"}, format="json")
+    assert accepted.status_code == 200
+    proposal.refresh_from_db()
+    assert proposal.override_by_id is None
+    assert pending.json()["override_by"] is None
+    assert accepted.json()["override_by"] is None
 
 
 @pytest.mark.django_db

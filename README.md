@@ -66,7 +66,8 @@ fresh evidence. A `NO_EVIDENCE` verdict blocks automated writes, and bulk select
 warning. A manual accept requires an `override_reason` when evidence is missing. Supply it in the
 single-accept API body or in the Django admin action. The service trims the reason, limits it to 500
 characters, and records it with the operator and time as `override_reason`, `override_by_id`, and
-`override_at`. In `"report"` mode, warnings are still stored and grounding does not block apply.
+`override_at`. Proposal detail, list and accept responses also carry the read-only `override_by`: the
+operator's username, or `null` when no override happened. In `"report"` mode, warnings are still stored and grounding does not block apply.
 A reason supplied with a manual apply in report mode is recorded. Apply logs each enabled grounding
 decision on the `process` logger. With no source providers configured, grounding is off.
 

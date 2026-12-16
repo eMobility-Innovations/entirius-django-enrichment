@@ -338,7 +338,7 @@ def list_for_review(
     ordering: str = "-created_at",
 ) -> QuerySet[ContentProposal]:
     """Server-side filtered/ordered review queue."""
-    qs = ContentProposal.objects.all()
+    qs = ContentProposal.objects.select_related("override_by")
     if status is not None:
         qs = qs.filter(status=status)
     if module is not None:
@@ -364,7 +364,7 @@ def get_proposal(proposal_id: int) -> ContentProposal:
     """Fetch a proposal by pk. Raises `ValueError(... not found)` so the API maps it to 404 without
     importing the model into the view layer."""
     try:
-        return ContentProposal.objects.get(pk=proposal_id)
+        return ContentProposal.objects.select_related("override_by").get(pk=proposal_id)
     except ContentProposal.DoesNotExist as exc:
         raise ValueError(f"Proposal {proposal_id} not found") from exc
 

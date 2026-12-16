@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TaskResponse(BaseModel):
@@ -140,6 +140,10 @@ class ProposalResponse(BaseModel):
     reviewed_at: datetime | None
     applied_at: datetime | None
     override_reason: str | None
+    override_by: str | None = Field(
+        description="Username of the reviewer who accepted with a grounding override",
+        json_schema_extra={"readOnly": True},
+    )
     override_by_id: int | None
     override_at: datetime | None
     reject_reason: str
@@ -162,6 +166,12 @@ class ProposalResponse(BaseModel):
     )
     created_at: datetime
     modified_at: datetime
+
+    @field_validator("override_by", mode="before")
+    @classmethod
+    def override_username(cls, value: Any) -> Any:
+        get_username = getattr(value, "get_username", None)
+        return get_username() if get_username is not None else value
 
 
 class ProposalListResponse(BaseModel):
