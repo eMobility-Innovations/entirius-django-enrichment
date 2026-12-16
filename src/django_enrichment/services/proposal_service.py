@@ -338,7 +338,7 @@ def list_for_review(
     ordering: str = "-created_at",
 ) -> QuerySet[ContentProposal]:
     """Server-side filtered/ordered review queue."""
-    qs = ContentProposal.objects.select_related("override_by")
+    qs = ContentProposal.objects.all()
     if status is not None:
         qs = qs.filter(status=status)
     if module is not None:

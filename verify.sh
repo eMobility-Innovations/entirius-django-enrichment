@@ -48,6 +48,16 @@ else
   uv run --python 3.12 --frozen --with pytest-xdist==3.8.0 --all-extras --all-groups pytest -q || rc=1
 fi
 
+echo "== PostgreSQL tests =="
+POSTGRES_SUITE=(uv run --python 3.12 --frozen --with pytest-xdist==3.8.0 --all-extras --all-groups pytest -q
+  -n 0 --ds=tests.postgres_settings -m postgres tests/postgres)
+if command -v claude-gate-run >/dev/null 2>&1; then
+  claude-gate-run -- "${POSTGRES_SUITE[@]}"
+  gate_verdict $?
+else
+  "${POSTGRES_SUITE[@]}" || rc=1
+fi
+
 echo
 if [ "$rc" -eq 0 ]; then
   echo "ALL GATES PASSED"

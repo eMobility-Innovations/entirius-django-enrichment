@@ -302,7 +302,7 @@ class ProposalViewSet(viewsets.ViewSet):
             subject_ref=qp.get("subject_ref"),
             task_id=_parse_task_id(qp.get("task")),
             ordering=ordering,
-        )
+        ).select_related("override_by")
         paginator = AdminPageNumberPagination()
         page = paginator.paginate_queryset(qs, request)
         return paginator.get_paginated_response([_serialize(p) for p in page])
