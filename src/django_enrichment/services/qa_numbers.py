@@ -19,6 +19,30 @@ from decimal import Decimal, InvalidOperation
 _SPACES = "   "
 NUMBER = re.compile(rf"(?<![^\W\d_])(?<![\d.,])\d+(?:(?:[.,]|[{_SPACES}](?=\d{{3}}(?!\d)))\d+)*")
 _MARKUP = re.compile(r"<[^>]*>|&#?\w+;")
+# Longest units first. A slash or word character after a unit makes it a different token.
+QUANTITY_UNITS = r"km/h|kph|kg|km|ah|kw|v|w"
+_CELL_FORMAT = r"18650|21700"
+_IDENTIFIER = re.compile(
+    rf"(?<![\w.,])(?:INR(?:{_CELL_FORMAT})-[A-Z0-9]+|XT(?:30|60|90)[A-Z]?|MR30|MT60|QS8|GX16|"
+    rf"JST-(?:SM|PH|XH)|(?:{_CELL_FORMAT})(?!\s*(?i:{QUANTITY_UNITS}|years?\b))|50(?:GB|[SE])|40(?:T|PL))(?!\w|[.,]\d)"
+)
+
+
+@dataclass(frozen=True)
+class IdentifierToken:
+    text: str
+    start: int
+    end: int
+
+
+def identifiers(text: str) -> Iterator[IdentifierToken]:
+    """Whole, recognized model and format tokens. Preserve original offsets."""
+    for match in _IDENTIFIER.finditer(_plain(text)):
+        yield IdentifierToken(match.group(), match.start(), match.end())
+
+
+def _plain(text: str) -> str:
+    return _MARKUP.sub(lambda match: " " * len(match.group()), text)
 
 
 @dataclass(frozen=True)
@@ -31,7 +55,7 @@ class NumberToken:
 
 def tokens(text: str) -> Iterator[NumberToken]:
     """Every number in `text` (HTML tags and entities skipped; offsets refer to `text` itself)."""
-    plain = _MARKUP.sub(lambda match: " " * len(match.group()), text)
+    plain = _IDENTIFIER.sub(lambda match: " " * len(match.group()), _plain(text))
     for match in NUMBER.finditer(plain):
         yield NumberToken(match.group(), match.start(), match.end(), candidates(match.group()))
 
