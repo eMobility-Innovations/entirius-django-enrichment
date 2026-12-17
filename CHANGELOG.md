@@ -9,9 +9,12 @@
   structured values. Providers can supply typed `quantities`, or use `ENRICHMENT_GROUNDING_UNITS`
   for bare field values; cross-unit comparisons use the claim's decimal precision. With no source
   providers configured, grounding is off (no behaviour change for existing installs).
+- `ENRICHMENT_GROUNDING_IDENTIFIERS` (default empty): regexes for catalogue model and part codes that
+  grounding treats as identifier claims; named groups are grounded on their own. `NUMBER_NOT_IN_FACTS`
+  (`qa_numbers.tokens()`) is unchanged by it.
 - `ENRICHMENT_GROUNDING_MODE` (`"enforce"` default, or `"report"`): in enforce mode automated
   writes require evidence and a manual override requires an audited `override_reason`
-  (migration `0008`: `grounding_override_reason`, `grounding_override_by`). In report mode warnings
+  (migration `0008`: `override_reason`, `override_by`, `override_at` on `ContentProposal`). In report mode warnings
   are stored and apply is not blocked.
 - Read-only `enrichment_grounding_report` command: grounding verdicts as JSON lines
   (`--ids`, `--status`, `--limit`).

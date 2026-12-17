@@ -7,7 +7,43 @@ import pytest
 from django.conf import settings as django_settings
 
 from django_enrichment.models import ContentProposal
-from django_enrichment.services import proposal_service, qa_service
+from django_enrichment.services import proposal_service, qa_grounding, qa_service
+
+# A catalogue's own identifier vocabulary, as a host would configure it. The module ships none.
+EXAMPLE_IDENTIFIERS = [
+    r"INR(?P<cell_format>18650|21700)-(?P<cell_model>[A-Z0-9]+)",
+    r"XT(?:30|60|90)[A-Z]?",
+    r"18650|21700",
+    r"50(?:GB|[SE])|40(?:T|PL)",
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "numbers"),
+    [
+        ("Cena 21700 zł", ["21700"]),
+        ("Zestaw 18650 sztuk", ["18650"]),
+        ("Moc 40T w zestawie", ["40"]),
+        ("model 50S", ["50"]),
+        ("21700 mAh", ["21700"]),
+        ("XT60", []),
+        ("INR21700-40T", ["40"]),
+    ],
+)
+def test_number_warnings_are_unchanged_with_grounding_off(text, numbers):
+    """No grounding sources, no identifiers: NUMBER_NOT_IN_FACTS is what develop produced."""
+    warned = [warning["span"]["text"] for warning in qa_service.number_warnings(text, set())]
+    assert warned == numbers
+
+
+def test_number_warnings_ignore_the_identifier_setting(settings):
+    settings.ENRICHMENT_GROUNDING_IDENTIFIERS = EXAMPLE_IDENTIFIERS
+    warned = [warning["span"]["text"] for warning in qa_service.number_warnings("Cena 21700 zł", set())]
+    assert warned == ["21700"]
+
+
+def test_no_identifiers_without_the_setting():
+    assert list(qa_grounding.identifiers("Samsung 50S INR21700-40T XT60")) == []
 
 
 @pytest.mark.parametrize(
@@ -22,11 +58,21 @@ from django_enrichment.services import proposal_service, qa_service
         ("XT60", "XT60"),
     ],
 )
-def test_typed_identifiers_are_not_numeric_claims(text, identifier):
-    from django_enrichment.services import qa_numbers
+def test_configured_identifiers_are_recognized(settings, text, identifier):
+    settings.ENRICHMENT_GROUNDING_IDENTIFIERS = EXAMPLE_IDENTIFIERS
+    assert identifier in {token.text for token in qa_grounding.identifiers(text)}
 
-    assert identifier in {token.text for token in qa_numbers.identifiers(text)}
-    assert list(qa_service.number_warnings(text, set())) == []
+
+@pytest.mark.parametrize("text", ["21700 mAh", "18650 Wh", "21700 mm", "21700 W", "18650 km"])
+def test_a_number_with_a_known_unit_is_a_quantity_not_an_identifier(settings, text):
+    settings.ENRICHMENT_GROUNDING_IDENTIFIERS = EXAMPLE_IDENTIFIERS
+    assert list(qa_grounding.identifiers(text)) == []
+
+
+def test_named_groups_become_parts(settings):
+    settings.ENRICHMENT_GROUNDING_IDENTIFIERS = EXAMPLE_IDENTIFIERS
+    (token,) = qa_grounding.identifiers("INR21700-40T")
+    assert token.parts == ("21700", "40T")
 
 
 @pytest.mark.parametrize("text", ["21700 W", "18650 km", "48V", "50s", "20Ah"])
@@ -66,6 +112,7 @@ def source_for(proposal):
 def grounding_provider(settings):
     settings.ENRICHMENT_GROUNDING_SOURCES = {"pim": f"{__name__}.source_for"}
     settings.ENRICHMENT_GROUNDING_UNITS = {"battery_voltage": "V", "age_range": "years"}
+    settings.ENRICHMENT_GROUNDING_IDENTIFIERS = EXAMPLE_IDENTIFIERS
 
 
 def intake(sku, value, *, feature_idx="battery_config", kind="attribute_value", external_ref=""):

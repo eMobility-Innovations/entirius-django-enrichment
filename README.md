@@ -61,6 +61,13 @@ from the same subject, channel, and field. Grounding also checks quantities in p
 `data` strings. Cross-unit evidence is rounded to the precision of the claim after conversion. Same-unit
 matches are exact.
 
+`ENRICHMENT_GROUNDING_IDENTIFIERS` (default empty) is a list of regexes for the model and part codes of
+your catalogue, e.g. `[r"INR(?P<cell_format>18650|21700)-(?P<cell_model>[A-Z0-9]+)", r"XT(?:30|60|90)"]`.
+Grounding treats a whole match as an identifier claim that needs the same token in the evidence, instead
+of a number; a pattern's named groups are also grounded on their own. A number followed by a known unit
+(`qa_units`) is always a quantity, never an identifier. The setting affects grounding only:
+`NUMBER_NOT_IN_FACTS` warnings are the same with or without it.
+
 `ENRICHMENT_GROUNDING_MODE = "enforce"` is the default. Apply checks the current locked proposal against
 fresh evidence. A `NO_EVIDENCE` verdict blocks automated writes, and bulk selection skips rows with that
 warning. A manual accept requires an `override_reason` when evidence is missing. Supply it in the

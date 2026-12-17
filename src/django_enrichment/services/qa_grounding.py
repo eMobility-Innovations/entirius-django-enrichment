@@ -4,6 +4,7 @@
 
 """Variant-scoped grounding of quantities, age ranges and typed identifiers."""
 
+import functools
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -25,10 +26,44 @@ _QUANTITY = re.compile(
     re.IGNORECASE,
 )
 _AGE_RANGE = re.compile(rf"(?<![\w.,])(?P<start>\d+){_SEPARATOR}(?P<end>\d+)\s*(?:years?|yrs?)\b", re.IGNORECASE)
-_CELL_MODEL = re.compile(r"INR(18650|21700)-([A-Z0-9]+)", re.IGNORECASE)
 _MARKUP = re.compile(r"<[^>]*>")
 _BARE_NUMBER = re.compile(_NUMBER, re.IGNORECASE)
 _TEXT_NUMBER = re.compile(rf"(?<![\w.,]){_NUMBER}(?!\w|[.,]\d)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class IdentifierToken:
+    text: str
+    start: int
+    end: int
+    parts: tuple[str, ...] = ()
+
+
+def _identifier_pattern() -> re.Pattern | None:
+    patterns = tuple(getattr(settings, "ENRICHMENT_GROUNDING_IDENTIFIERS", ()) or ())
+    return _compile_identifiers(patterns) if patterns else None
+
+
+@functools.lru_cache(maxsize=8)
+def _compile_identifiers(patterns: tuple[str, ...]) -> re.Pattern:
+    alternatives = "|".join(f"(?:{pattern})" for pattern in patterns)
+    return re.compile(rf"(?<![\w.,])(?:{alternatives})(?!\w|[.,]\d)")
+
+
+def identifiers(text: str) -> Iterator[IdentifierToken]:
+    """Whole tokens matching `ENRICHMENT_GROUNDING_IDENTIFIERS` (default none), outside any unit quantity.
+
+    A pattern's named groups become the token's `parts`, each grounded on its own as well.
+    """
+    pattern = _identifier_pattern()
+    if pattern is None:
+        return
+    quantities = [match.span() for match in _QUANTITY.finditer(text)]
+    for match in pattern.finditer(text):
+        if any(start <= match.start() < end for start, end in quantities):
+            continue
+        parts = tuple(part for part in match.groupdict().values() if part)
+        yield IdentifierToken(match.group(), match.start(), match.end(), parts)
 
 
 @dataclass(frozen=True)
@@ -131,9 +166,8 @@ def _claims(text: str) -> Iterator[Claim]:
             yield Claim("quantity", (number, unit), match.group())
     for match in _AGE_RANGE.finditer(text):
         yield Claim("age range", (int(match["start"]), int(match["end"])), match.group())
-    for token in qa_numbers.identifiers(text):
-        if not any(match.start() <= token.start < match.end() for match in quantities):
-            yield Claim("identifier", (token.text.upper(),), token.text)
+    for token in identifiers(text):
+        yield Claim("identifier", (token.text.upper(),), token.text)
 
 
 def _typed_quantities(quantities: object) -> Iterator[Claim]:
@@ -153,11 +187,10 @@ def _field_unit(field: str) -> str | None:
 
 
 def _excerpt_claims(excerpt: str) -> Iterator[Claim]:
-    for claim in _claims(excerpt):
-        yield claim
-        if claim.kind == "identifier" and (match := _CELL_MODEL.fullmatch(claim.value[0])):
-            yield Claim("identifier", (match[1],), match[1])
-            yield Claim("identifier", (match[2],), match[2])
+    yield from _claims(excerpt)
+    for token in identifiers(_plain(excerpt)):
+        for part in token.parts:
+            yield Claim("identifier", (part.upper(),), part)
 
 
 def _bare_evidence(excerpt: str, claims: list[Claim]) -> Iterator[Decimal]:
@@ -165,9 +198,9 @@ def _bare_evidence(excerpt: str, claims: list[Claim]) -> Iterator[Decimal]:
         if claim.kind in ("quantity", "quantity range"):
             yield from claim.value[:-1]
     text = _plain(excerpt).split(":", 1)[-1]
-    identifiers = {token.start for token in qa_numbers.identifiers(text)}
+    starts = {token.start for token in identifiers(text)}
     for match in _TEXT_NUMBER.finditer(text):
-        if match.start() not in identifiers:
+        if match.start() not in starts:
             yield _number(match.group())
 
 
